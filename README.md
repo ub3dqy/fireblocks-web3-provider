@@ -37,6 +37,41 @@ When only `chainId` is given, the provider uses a built-in public RPC endpoint f
 
 Public endpoints are rate-limited and have no uptime guarantee. For production, pass your own `rpcUrl` from a node provider. A provided `rpcUrl` replaces the built-in endpoint.
 
+#### Check a Polygon Amoy endpoint
+
+[Chain.Love](https://chain.love) lists Polygon mainnet and Amoy in the same file. Filter for free Amoy RPC plans to see the provider, history coverage and published limits.
+
+```sh
+curl -fsSL https://github.com/Chain-Love/chain-love/releases/latest/download/polygon.json |
+  jq -r '.apis[] | select(.chain == "amoy" and .apiType == "RPC" and .planType == "Free") |
+    [.provider, .historicalData, ((.limitations // ["Not listed"]) | join(", "))] | @tsv'
+```
+
+Set `AMOY_RPC_URL` to the HTTPS endpoint from your chosen provider. Save this as `check-amoy.mjs` and run `node check-amoy.mjs` before connecting your vault. The check sends only `eth_chainId` and needs no Fireblocks credentials.
+
+```js
+const raw = process.env.AMOY_RPC_URL;
+const url = URL.canParse(raw) ? new URL(raw) : null;
+if (url?.protocol !== "https:" || url.username || url.password) {
+  throw new Error("Set AMOY_RPC_URL to an HTTPS endpoint without embedded login details");
+}
+const response = await fetch(url, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }),
+  redirect: "error",
+  signal: AbortSignal.timeout(10000),
+});
+if (!response.ok) throw new Error(`RPC returned HTTP ${response.status}`);
+const reply = await response.json().catch(() => null);
+if (reply?.jsonrpc !== "2.0" || reply.id !== 1 || "error" in reply || reply.result !== "0x13882") {
+  throw new Error("Expected Polygon Amoy (80002)");
+}
+console.log("Endpoint reports Polygon Amoy (80002)");
+```
+
+Polygon mainnet returns `0x89` (137). If the check passes, replace the `chainId` line in [Setup](#setup) with `chainId: ChainId.POLYGON_AMOY,` and add `rpcUrl: process.env.AMOY_RPC_URL,` alongside it.
+
 ## Usage with ethers.js
 ```sh
 npm install ethers
